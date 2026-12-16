@@ -49,7 +49,8 @@
       const result=live[provider];
       const freshLive=Array.isArray(result);
       const partialLive=!freshLive&&result&&Array.isArray(result.storms)&&Array.isArray(result.activeIds);
-      const sourceStamp=snapshot?.providerUpdated?.[provider]||snapshot?.updated;
+      // A null per-provider time means "never verified", not the file timestamp.
+      const sourceStamp=snapshot?.providerUpdated?snapshot.providerUpdated[provider]:snapshot?.updated;
       const snapshotOk=recent(sourceStamp)&&!(snapshot?.errors||[]).some(x=>String(x).startsWith(provider))&&(!snapshot?.providerStatus?.[provider]||snapshot.providerStatus[provider]==='available');
       const partialSnapshot=snapshot?.providerStatus?.[provider]==='partial';
       const snapshotRows=(snapshot?.storms||[]).filter(s=>s.provider===provider);
@@ -66,12 +67,20 @@
         rows=fallback.map(s=>({...s,dataSource:'快照'}));status[provider]='snapshot';
         if(fallback.length!==snapshotRows.length){status[provider]='partial';notes.push(provider+' 部分详情下载时间已过期，未作为当前资料展示');}
       }
-      else if(partialSnapshot){
+      else if(partialSnapshot&&(recent(sourceStamp)||recent(snapshot.providerInventory?.[provider]?.updated)||fallback.length)){
         const inventory=snapshot?.providerInventory?.[provider];
         rows=fallback.filter(s=>!inventory||!recent(inventory.updated)||!Array.isArray(inventory.ids)||inventory.ids.includes(s.id)).map(s=>({...s,dataSource:'部分快照'}));
         status[provider]='partial';notes.push(provider+' 快照更新不完整，仅显示仍在有效期内的资料');
       }
-      if(!rows){status[provider]='unavailable';notes.push(provider+' 数据缺失或快照已过期，当前活动状态未知');continue;}
+      if(!rows){
+        status[provider]='unavailable';
+        const minutes=Math.floor(age(sourceStamp,now)*60);
+        const reason=Number.isFinite(minutes)&&age(sourceStamp,now)>3
+          ? '快照距今'+Math.floor(minutes/60)+'小时'+(minutes%60?minutes%60+'分钟':'')+'，已过期'
+          : '数据缺失或时间未确认';
+        notes.push(provider+' '+reason+'，当前活动状态未知');
+        continue;
+      }
       let excluded=0;
       for(let s of rows){
         if(s.status && s.status!=='start')continue;

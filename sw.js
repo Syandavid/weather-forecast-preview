@@ -1,9 +1,9 @@
-const CACHE = "weather-acceptance-v32.17";
+const CACHE = "weather-acceptance-v32.18";
 const ASSETS = [
   "./index.html",
   "./assets/weather-insights.js?v=31.98",
   "./assets/route-weather.js?v=32.13",
-  "./assets/storm-quality.js?v=32.05",
+  "./assets/storm-quality.js?v=32.18",
   "./assets/official-alerts.js?v=32.13",
   "./assets/map-weather.js?v=32.13",
   "./assets/forecast-transition.js?v=32.14",
