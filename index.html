@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="preload" as="style" href="assets/ui-clean.css?v=32.15">
+<link rel="preload" as="style" href="assets/ui-clean.css?v=32.16">
 <title>天气预报 · 验收预览</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
@@ -1454,7 +1454,7 @@ body.loop-still .pill.bad {
 @media (max-width: 480px) { .hero::before { background-position: 68% center; } }
 @media (prefers-reduced-motion: reduce) { .clothing-person, .clothing-umbrella, .clothing-rain, .sat-wind-barb svg { animation:none !important; } }
 </style>
-<link rel="stylesheet" href="assets/ui-clean.css?v=32.15">
+<link rel="stylesheet" href="assets/ui-clean.css?v=32.16">
 </head>
 <body>
 <div id="app">
@@ -1716,6 +1716,7 @@ body.loop-still .pill.bad {
             </details>
             <details class="sat-time-settings"><summary>时间与播放</summary>
               <small>回看只播放已有雷达时次；未来云雨是模型预报，不是卫星照片。</small>
+              <label>播放范围<select id="satLoopRange" aria-label="播放范围"><option value="all">全时段 · 至未来 48 小时</option><option value="past">过去 2 小时 · 雷达回看</option><option value="next6">未来 6 小时 · 短时预报</option></select></label>
               <label>时间轴时区<select id="satClockMode"><option value="city">所选城市</option><option value="utc">世界时 UTC</option></select></label>
               <label>动画速度<select id="satLoopSpeed"><option value="1000">慢速</option><option value="550" selected>标准</option><option value="350">快速</option></select></label>
               <small>速度只改变播放节奏，不改变气象数据的更新频率。</small>
@@ -1755,25 +1756,25 @@ body.loop-still .pill.bad {
           </div>
           <div class="sat-playbar" id="satPlaybar">
             <div class="sat-time-context">
-              <span><strong id="satFrameKind">当前时刻</strong> · <span id="satClockTag">城市时间</span></span>
-              <select id="satLoopRange" aria-label="播放范围"><option value="all">全时段 · 至未来 48 小时</option><option value="past">过去 2 小时 · 雷达回看</option><option value="next6">未来 6 小时 · 短时预报</option></select>
+              <span><strong id="satFrameKind">当前时刻</strong><span id="satClockTag">城市时间</span></span>
+              <div class="sat-play-time" id="satPlayTime">今天 —</div>
             </div>
             <div class="sat-playbar-row">
               <button class="sat-play-btn" id="satPlay" type="button" aria-label="播放">
                 <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
               </button>
-              <div class="sat-play-time" id="satPlayTime">今天 —</div>
-              <button class="sat-now-btn" id="satNow" type="button">现在</button>
               <div class="sat-ticks" id="satTicks" role="slider" aria-label="时间轴" aria-description="按资料帧排列；历史观测与逐小时预报间隔可能不同"></div>
+              <button class="sat-now-btn" id="satNow" type="button">现在</button>
             </div>
-            <div id="radarCoverageNote" hidden>雷达覆盖未核验 · 空白不代表无雨</div>
             <div id="boundaryReviewNotice" role="status" hidden>对照示意线未核准，不可作国界依据</div>
             <details class="sat-data-details" id="satDataDetails">
-              <summary><span id="satDataSummary">图层状态与说明</span><span class="sat-data-action">详情</span></summary>
+              <summary><span class="sat-status-copy"><span id="satDataSummary">图层状态与说明</span><span id="radarCoverageNote" hidden>雷达覆盖未核验 · 空白不代表无雨</span></span><span class="sat-data-action">详情</span></summary>
               <div class="sat-caption" id="satCaption">现在：雷达实况</div>
             </details>
+            <div class="sat-attributions" aria-label="地图数据来源">
             <div class="sat-credit">© NASA · Esri · RainViewer</div>
             <div class="sat-credit" id="satLabelAttribution" hidden><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+            </div>
             <div id="sat3dAttribution" aria-label="三维地图来源"></div>
           </div>
           <div class="sat-legend" id="satLegend">
@@ -1840,7 +1841,7 @@ body.loop-still .pill.bad {
   <div class="sheet-card about">
     <div class="handle"></div>
     <h2>说明</h2>
-    <p>当前页面版本：<strong id="appBuild">32.15</strong>（以此处为准，不以网址参数为准）</p>
+    <p>当前页面版本：<strong id="appBuild">32.16</strong>（以此处为准，不以网址参数为准）</p>
     <label class="appearance-setting">显示外观 <select id="appearance" aria-label="显示外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <p>天气预报是静态网页，也可加到主屏幕当独立应用使用。核心功能无需账号。</p>
     <p>城市天气和历史再分析来自 Open-Meteo，并非站点实测。NASA GIBS 提供真实色日合成；红外按地图中心选用葵花或 GOES 东／西卫星。没有合适视角时会提示覆盖不足，空白不代表晴空。雷达来自 RainViewer。</p>
