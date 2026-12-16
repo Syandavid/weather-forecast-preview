@@ -1841,7 +1841,7 @@ body.loop-still .pill.bad {
   <div class="sheet-card about">
     <div class="handle"></div>
     <h2>说明</h2>
-    <p>当前页面版本：<strong id="appBuild">32.16</strong>（以此处为准，不以网址参数为准）</p>
+    <p>当前页面版本：<strong id="appBuild">32.17</strong>（以此处为准，不以网址参数为准）</p>
     <label class="appearance-setting">显示外观 <select id="appearance" aria-label="显示外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <p>天气预报是静态网页，也可加到主屏幕当独立应用使用。核心功能无需账号。</p>
     <p>城市天气和历史再分析来自 Open-Meteo，并非站点实测。NASA GIBS 提供真实色日合成；红外按地图中心选用葵花或 GOES 东／西卫星。没有合适视角时会提示覆盖不足，空白不代表晴空。雷达来自 RainViewer。</p>
@@ -5794,16 +5794,25 @@ body.loop-still .pill.bad {
       }
       let stamp=window.MapWeather.satelliteStamp(layer.weatherKind,fr.time);
       if(!stamp)return;
-      if(layer.weatherKind==='truecolor'&&layer.weatherMaxDate&&stamp>layer.weatherMaxDate)stamp=layer.weatherMaxDate;
+      if(layer.weatherKind==='truecolor'){
+        stamp=layer.dailyImage?.days.find(day=>day<=stamp);
+        if(!stamp){
+          layer.setOpacity(0);
+          clearWeatherTileState(key);
+          state.satelliteLabel='所选日期真实色不可用 · 未确认更早影像';
+          if(state.satLayer==='truecolor')ensureSatFallback();
+          return;
+        }
+      }
       layer.weatherStamp=stamp;
       setWeatherTileFrame(layer,{url:template.replace('{time}',stamp)},false,owner,key);
       if(layer.weatherOutsideView){layer.weatherOutsideView=false;layer.addTo(state.satMap);}
-      state.satelliteLabel=layer.weatherKind==='infrared'?sourceLabel+'红外观测 '+stamp.replace('T',' ').replace('Z',' UTC')+'（有延迟）':'真实色日合成 '+stamp+'（UTC，同日不变）';
+      state.satelliteLabel=layer.weatherKind==='infrared'?sourceLabel+'红外观测 '+stamp.replace('T',' ').replace('Z',' UTC')+'（有延迟）':layer.dailyImage.label+' 真实色日合成 '+stamp+'（UTC，同日不变）';
     });
     if(state.trueColorDateFailed&&(state.satLayer==='truecolor'||state.satLayer==='city'&&state.satHdOverlay==='truecolor'))state.satelliteLabel='真实色资料暂不可用：可用日期未确认';
     if(future&&state.satLayer!=='city')ensureSatFallback();
   }
-  function latestTrueColorDay(xml, today) {
+  function latestTrueColorDay(xml, today, days) {
     const parse=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return NaN;const t=Date.parse(s+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s?t:NaN;};
     const limit=parse(today);if(!Number.isFinite(limit)||typeof xml!=='string'||xml.length>32768)return null;
     const domain=xml.match(/<(?:[\w.-]+:)?Domain>([^<]*)<\/(?:[\w.-]+:)?Domain>/);
@@ -5813,17 +5822,31 @@ body.loop-still .pill.bad {
       const pieces=part.trim().split('/'),a=parse(pieces[0]),b=pieces.length===1?a:parse(pieces[1]);
       if(pieces.length!==1&&(pieces.length!==3||pieces[2]!=='P1D'))continue;
       const candidate=Math.min(b,limit);
-      if(Number.isFinite(a)&&Number.isFinite(b)&&a<=b&&candidate>=a&&candidate>=limit-7*86400000)best=Math.max(best,candidate);
+      if(!Number.isFinite(a)||!Number.isFinite(b)||a>b||candidate<a||candidate<limit-7*86400000)continue;
+      best=Math.max(best,candidate);
+      if(days)for(let t=candidate;t>=Math.max(a,limit-7*86400000);t-=86400000)days.add(new Date(t).toISOString().slice(0,10));
     }
     return Number.isFinite(best)?new Date(best).toISOString().slice(0,10):null;
   }
   async function trueColorDate() {
     const today=utcDate(0),cached=trueColorDate.cached;
     if(cached&&cached.today===today&&Date.now()-cached.at<300000)return cached.promise;
-    const url='https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/GoogleMapsCompatible_Level9/all/'+utcDate(-7)+'--'+today+'.xml';
-    const promise=getText(url,{timeoutMs:8000}).then(xml=>latestTrueColorDay(xml,today)).catch(()=>null).then(day=>{
-      if(!day&&trueColorDate.cached?.promise===promise)trueColorDate.cached=null;
-      return day;
+    const start=utcDate(-7);
+    async function lookup(platform,label){
+      const id='VIIRS_'+platform+'_CorrectedReflectance_TrueColor';
+      const url='https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/'+id+'/default/GoogleMapsCompatible_Level9/all/'+start+'--'+today+'.xml';
+      const xml=await getText(url,{timeoutMs:4000}).catch(()=>null);
+      const available=new Set(),day=latestTrueColorDay(xml,today,available);
+      return day?{id,label,day,days:[...available].sort().reverse()}:null;
+    }
+    // A successful HTTP response can still contain an empty or lagging time domain.
+    const promise=lookup('NOAA21','NOAA-21').then(async primary=>{
+      if(primary?.day===today)return primary;
+      const backups=await Promise.all([lookup('NOAA20','NOAA-20'),lookup('SNPP','Suomi NPP')]);
+      return backups.reduce((best,item)=>item&&(!best||item.day>best.day)?item:best,primary);
+    }).then(image=>{
+      if(!image&&trueColorDate.cached?.promise===promise)trueColorDate.cached=null;
+      return image;
     });
     trueColorDate.cached={today,at:Date.now(),promise};
     return promise;
@@ -5835,18 +5858,19 @@ body.loop-still .pill.bad {
     if (state.satHdOverlayObj && state.satMap) { state.satMap.removeLayer(state.satHdOverlayObj); state.satHdOverlayObj = null; }
     syncSatLy();
     if (!state.satMap || state.satLayer !== "city" || state.satHdOverlay === "none") {syncSatelliteTime();updateCaption();return;}
-    let url = "", maxNative = 9, attr = "";
+    let url = "", maxNative = 9, attr = "", dailyImage;
     if (state.satHdOverlay === "infrared") {
       const tm = himawariTime();
       url = gibsUrl("Himawari_AHI_Band13_Clean_Infrared", "GoogleMapsCompatible_Level6", "png").replace("{time}", tm);
       maxNative = 6; attr = "NASA GIBS";
     } else {
-      const tm = await trueColorDate();
+      dailyImage = await trueColorDate();
+      const tm = dailyImage?.day;
       if(request!==state.hdRequest)return;
       state.trueColorDateFailed=!tm;
       if(!tm){state.satelliteLabel='真实色资料暂不可用：可用日期未确认';updateCaption();return;}
-      url = gibsUrl("VIIRS_SNPP_CorrectedReflectance_TrueColor", "GoogleMapsCompatible_Level9", "jpg").replace("{time}", tm);
-      attr = "NASA GIBS / VIIRS";
+      url = gibsUrl(dailyImage.id, "GoogleMapsCompatible_Level9", "jpg").replace("{time}", tm);
+      attr = "NASA GIBS / VIIRS " + dailyImage.label;
     }
     if (!url || state.satLayer !== "city" || request !== state.hdRequest) return;
     state.satHdOverlayObj = L.tileLayer(url, {
@@ -5856,7 +5880,7 @@ body.loop-still .pill.bad {
     });
     state.satHdOverlayObj.weatherKind=state.satHdOverlay;
     state.satHdOverlayObj.weatherTemplate=url.replace(/\/default\/[^/]+\//,'/default/{time}/');
-    state.satHdOverlayObj.weatherMaxDate=url.split('/default/')[1].split('/')[0];
+    state.satHdOverlayObj.dailyImage=dailyImage;
     syncSatelliteTime();
     if(!state.satHdOverlayObj.weatherOutsideView)state.satHdOverlayObj.addTo(state.satMap);
     updateCaption();
@@ -5871,7 +5895,7 @@ body.loop-still .pill.bad {
     clearWeatherTileState('hdSatellite');
     if (state.satLayerObj) { state.satMap.removeLayer(state.satLayerObj); state.satLayerObj = null; }
     if (state.satHdOverlayObj) { state.satMap.removeLayer(state.satHdOverlayObj); state.satHdOverlayObj = null; }
-    let url, maxZ, iso, attr;
+    let url, maxZ, iso, attr, dailyImage;
     if (name === "city") {
       url = ESRI_IMAGERY;
       maxZ = 18; iso = ""; attr = "Esri World Imagery";
@@ -5882,21 +5906,14 @@ body.loop-still .pill.bad {
       maxZ = 6; iso = tm; attr = "NASA GIBS";
       state.satTimeFrames = [{ time: Math.floor(new Date(tm).getTime() / 1000), iso: tm, url: url }];
     } else {
-      const tm = await trueColorDate();
+      dailyImage = await trueColorDate();
+      const tm = dailyImage?.day;
       if(request!==state.baseRequest)return;
       state.trueColorDateFailed=!tm;
       if(!tm){state.satelliteLabel='真实色资料暂不可用：可用日期未确认';await ensureSatFallback();updateCaption();return;}
-      url = gibsUrl("VIIRS_SNPP_CorrectedReflectance_TrueColor", "GoogleMapsCompatible_Level9", "jpg").replace("{time}", tm);
-      maxZ = 9; iso = tm + "T00:00:00Z"; attr = "NASA GIBS / VIIRS";
-      const frames = [];
-      for (const day of [tm]) {
-        frames.push({
-          time: Math.floor(new Date(day + "T00:00:00Z").getTime() / 1000),
-          iso: day,
-          url: gibsUrl("VIIRS_SNPP_CorrectedReflectance_TrueColor", "GoogleMapsCompatible_Level9", "jpg").replace("{time}", day)
-        });
-      }
-      state.satTimeFrames = frames;
+      url = gibsUrl(dailyImage.id, "GoogleMapsCompatible_Level9", "jpg").replace("{time}", tm);
+      maxZ = 9; iso = tm + "T00:00:00Z"; attr = "NASA GIBS / VIIRS " + dailyImage.label;
+      state.satTimeFrames = [{time: Date.parse(iso)/1000, iso:tm, url}];
     }
     if (request !== state.baseRequest) return;
     if (!url) {
@@ -5922,7 +5939,7 @@ body.loop-still .pill.bad {
     if(name!=='city') {
       state.satLayerObj.weatherKind=name==='infrared'?'infrared':'truecolor';
       state.satLayerObj.weatherTemplate=url.replace(/\/default\/[^/]+\//,'/default/{time}/');
-      state.satLayerObj.weatherMaxDate=iso.slice(0,10);
+      state.satLayerObj.dailyImage=dailyImage;
     }
     syncSatelliteTime();
     if(!state.satLayerObj.weatherOutsideView)state.satLayerObj.addTo(state.satMap);

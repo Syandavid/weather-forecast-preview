@@ -1,4 +1,4 @@
-const CACHE = "weather-acceptance-v32.16";
+const CACHE = "weather-acceptance-v32.17";
 const ASSETS = [
   "./index.html",
   "./assets/weather-insights.js?v=31.98",
