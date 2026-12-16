@@ -147,6 +147,28 @@
   function color(row) {
     return {high:'#ef4444',unknown:'#94a3b8',watch:'#fbbf24',normal:'#4ade80'}[risk(row).level];
   }
+  function departureLabels(start,zone) {
+    const times=[start,start+HOUR,start+2*HOUR];
+    const walls=times.map(t=>wallTime(t,zone));
+    return walls.map((wall,i)=>{
+      if(!wall){
+        const iso=new Date(times[i]).toISOString();
+        return (iso.slice(0,10)===new Date(start).toISOString().slice(0,10)?'':'次日 ')+iso.slice(11,16)+' UTC';
+      }
+      const repeated=walls.indexOf(wall)!==walls.lastIndexOf(wall);
+      const offset=repeated?' '+timeLabel(times[i],zone).match(/UTC[+-]\d\d:\d\d/)[0]:'';
+      return (wall.slice(0,10)===walls[0].slice(0,10)?'':'次日 ')+wall.slice(11)+offset;
+    });
+  }
+  function departureSummary(rows) {
+    const risks=rows.map(risk);
+    const severe=risks.find(r=>r.level==='high');
+    const missing=!rows.length||rows.some(row=>!row.complete||!finite(row.pop));
+    if(severe)return severe.label+(missing?' · 有缺测':'');
+    if(missing)return '资料不足';
+    const watch=risks.find(r=>r.level==='watch'&&r.label!=='留意降水');
+    return watch?watch.label:'降水 '+Math.max(...rows.map(row=>row.pop))+'%';
+  }
   function failure(stage,error={}) {
     let code=error.httpStatus===429?'RATE_LIMIT':Number.isInteger(error.httpStatus)&&error.httpStatus>=400?'HTTP_'+error.httpStatus:error.name==='AbortError'||error.name==='TimeoutError'?'TIMEOUT':'UNAVAILABLE';
     let hint='服务暂时不可用，请稍后重试；保留已填地点，无需重新输入。';
@@ -161,5 +183,5 @@
     }
     return {code,hint};
   }
-  root.RouteWeather={wallTime,timeLabel,departure,samples,weather,risk,color,windMs,placeCandidates,choosePlace,geocode,failure};
+  root.RouteWeather={wallTime,timeLabel,departure,departureLabels,departureSummary,samples,weather,risk,color,windMs,placeCandidates,choosePlace,geocode,failure};
 })(typeof window!=='undefined'?window:globalThis);

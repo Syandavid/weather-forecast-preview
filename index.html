@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="preload" as="style" href="assets/ui-clean.css?v=32.19">
+<link rel="preload" as="style" href="assets/ui-clean.css?v=32.20">
 <title>天气预报 · 验收预览</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
@@ -1454,7 +1454,7 @@ body.loop-still .pill.bad {
 @media (max-width: 480px) { .hero::before { background-position: 68% center; } }
 @media (prefers-reduced-motion: reduce) { .clothing-person, .clothing-umbrella, .clothing-rain, .sat-wind-barb svg { animation:none !important; } }
 </style>
-<link rel="stylesheet" href="assets/ui-clean.css?v=32.19">
+<link rel="stylesheet" href="assets/ui-clean.css?v=32.20">
 </head>
 <body>
 <div id="app">
@@ -1843,7 +1843,7 @@ body.loop-still .pill.bad {
   <div class="sheet-card about">
     <div class="handle"></div>
     <h2>说明</h2>
-    <p>当前页面版本：<strong id="appBuild">32.19</strong>（以此处为准，不以网址参数为准）</p>
+    <p>当前页面版本：<strong id="appBuild">32.20</strong>（以此处为准，不以网址参数为准）</p>
     <label class="appearance-setting">显示外观 <select id="appearance" aria-label="显示外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <p>天气预报是静态网页，也可加到主屏幕当独立应用使用。核心功能无需账号。</p>
     <p>城市天气和历史再分析来自 Open-Meteo，并非站点实测。NASA GIBS 提供真实色日合成；红外按地图中心选用葵花或 GOES 东／西卫星。没有合适视角时会提示覆盖不足，空白不代表晴空。雷达来自 RainViewer。</p>
@@ -1860,7 +1860,7 @@ body.loop-still .pill.bad {
   </div>
 </div>
 <script src="assets/weather-insights.js?v=31.98"></script>
-<script src="assets/route-weather.js?v=32.19"></script>
+<script src="assets/route-weather.js?v=32.20"></script>
 <script src="assets/storm-quality.js?v=32.18"></script>
 <script src="assets/official-alerts.js?v=32.13"></script>
 <script src="assets/map-weather.js?v=32.13"></script>
@@ -4861,17 +4861,17 @@ body.loop-still .pill.bad {
     const lats = samples.map(s => s.point[1]).join(',');
     const lons = samples.map(s => s.point[0]).join(',');
     // Each sample starts its forecast on its own local calendar day.
-    // Include the arrival's next hourly frame even for near-midnight departures.
-    const horizonMs = Math.max(0, when - Date.now() + Math.max(0, ...samples.map(s => s.elapsedSeconds)) * 1000);
+    // Cover the latest comparison's final ETA plus rounding near local midnight.
+    const horizonMs = Math.max(0, when + 2*3600000 - Date.now() + Math.max(0, ...samples.map(s => s.elapsedSeconds)) * 1000);
     const days = Math.min(16, 2 + Math.floor((horizonMs + 3 * 3600000) / 86400000));
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lats + "&longitude=" + lons + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&forecast_days=" + days + "&timezone=auto&timeformat=unixtime&wind_speed_unit=ms";
     const data = await getJson(url,{signal});
     if (requestId !== state.routeRequest) return [];
     const arr = Array.isArray(data) ? data : [data];
-    return samples.map(function (sample, n) {
-      const arrival = when + sample.elapsedSeconds * 1000;
+    return [0,1,2].map(delay=>samples.map(function (sample, n) {
+      const arrival = when + delay*3600000 + sample.elapsedSeconds * 1000;
       return Object.assign({point:sample.point, arrival, etaMethod:sample.etaMethod, name:'路线点 '+(n+1)}, window.RouteWeather.weather(arr[n], arrival, weatherMs));
-    });
+    }));
   }
   function routeWeatherDescription(w) {
     const local = window.RouteWeather.timeLabel(w.arrival, w.timezone);
@@ -4993,24 +4993,33 @@ body.loop-still .pill.bad {
       $('satRoutePanel').scrollTop=0;
       if(state.routeMode&&$('routeEdit').getClientRects().length)$('routeEdit').focus({preventScroll:true});
       const roadDrawn=drawRouteResult(requestId,route,from,to).catch(()=>false);
-      let weather;
+      let plans, selected=0, retrying=false;
       let weatherFailed = false;
-      try { weather = await loadRouteWeather(samples, when, requestId, signal); }
+      try { plans = await loadRouteWeather(samples, when, requestId, signal); }
       catch (_) {
         weatherFailed = true;
-        weather = samples.map(s => Object.assign({point:s.point,arrival:when+s.elapsedSeconds*1000,etaMethod:s.etaMethod},window.RouteWeather.weather({},when,weatherMs),{reason:'天气服务暂不可用，请稍后重新查询'}));
+        plans = [0,1,2].map(delay=>samples.map(s => Object.assign({point:s.point,arrival:when+delay*3600000+s.elapsedSeconds*1000,etaMethod:s.etaMethod},window.RouteWeather.weather({},when,weatherMs),{reason:'天气服务暂不可用，请稍后重新查询'})));
       }
       if (requestId !== state.routeRequest) return;
       const checked=Date.now();
       let displayVersion=0;
       function displayWeather(){
       const version=++displayVersion;
+      const weather=plans[selected];
+      const departureAt=state.route.when=when+selected*3600000;
       const open=new Set(Array.from(status.querySelectorAll?.('.route-weather-chip')||[]).flatMap((el,i)=>el.open?[i]:[]));
       if (!from.timezone && weather[0]?.timezone) from.timezone = weather[0].timezone;
       $('routeZone').textContent = (from.timezone ? '出发地时区：' + from.timezone : '出发地时区未知，出发时间以 UTC 显示') + ' · 行程耗时不包含实时拥堵';
       const completeCount=weather.filter(w=>w.complete).length;
       const heading=weatherFailed ? '驾车路线已找到 · 天气暂不可用' : completeCount===weather.length ? '驾车沿途到达时天气' : '驾车路线已找到 · '+completeCount+'/'+weather.length+' 个路线点有完整预报';
-      const originDay=window.RouteWeather.wallTime(when,from.timezone).slice(0,10);
+      const originDay=window.RouteWeather.wallTime(departureAt,from.timezone).slice(0,10);
+      const labels=window.RouteWeather.departureLabels(when,from.timezone);
+      const comparison=plans.map((plan,i)=>{
+        const summary=window.RouteWeather.departureSummary(plan);
+        const urgent=plan.some(w=>window.RouteWeather.risk(w).level==='high');
+        return '<button type="button" data-departure="'+i+'" aria-pressed="'+(i===selected)+'" class="'+(urgent?'has-hazard':'')+'">'+
+          '<strong>'+escapeCityText(labels[i])+'</strong><span>'+escapeCityText(summary)+'</span></button>';
+      }).join('');
       const rows=weather.map((w,i)=>{
         const wall=window.RouteWeather.wallTime(w.arrival,w.timezone);
         const eta=wall?(wall.slice(0,10)===originDay?'':wall.slice(5,10)+' ')+wall.slice(11):Number.isFinite(w.arrival)?new Date(w.arrival).toISOString().slice(5,16).replace('T',' ')+' UTC':'时间待确认';
@@ -5032,17 +5041,29 @@ body.loop-still .pill.bad {
       }).join('');
       status.innerHTML='<strong class="route-title">'+escapeCityText(fromText)+' → '+escapeCityText(toText)+'</strong>'+
         '<div class="route-distance">约 '+km+' km · '+min+' 分钟</div>'+
+        '<div class="route-compare-label">出发时间对比 · 沿途最高降水概率</div>'+
+        '<div class="route-compare" role="group" aria-label="按出发地时间选择出发时刻">'+comparison+'</div>'+
         '<div class="route-coverage">'+heading+' · 各点当地时间</div>'+alert+
         '<div class="route-weather">'+cards+'</div>'+
         '<span id="routeMapNote">'+(state.satMap?'正在标注地图…':'地图未就绪，可先查看下方路线点。')+'</span>'+
         '<details class="route-diagnostic"><summary>地点、时间和数据来源</summary>'+
         escapeCityText(from.name+'（'+(from.admin||'地图点')+'） → '+to.name+'（'+(to.admin||'地图点')+'）')+
-        '<br>出发 '+escapeCityText(window.RouteWeather.timeLabel(when,from.timezone))+
+        '<br>出发 '+escapeCityText(window.RouteWeather.timeLabel(departureAt,from.timezone))+
+        '<br>三种出发时间相隔一小时，使用相同路线和耗时。降水概率为各采样点预计到达时的最大值，不是全程遇雨概率。'+
         '<br>地点：'+escapeCityText([...new Set([from.source||'地图选点',to.source||'地图选点'])].join(' / '))+
         '<br>道路：OSRM / OpenStreetMap（非铁路、非实时导航）<br>天气：Open-Meteo · '+escapeCityText(samples[0].etaMethod)+'，不含实时拥堵。模型仅供参考，不保证道路安全。</details>';
       // Map rendering is optional. A slow CDN, failed tile engine or stale
       // callback must never hide a usable itinerary or lock the query form.
       Array.from(status.querySelectorAll?.('.route-weather-chip')||[]).forEach((el,i)=>{if(open.has(i))el.open=true;});
+      const choices=Array.from(status.querySelectorAll?.('[data-departure]')||[]);
+      choices.forEach((button,i)=>{
+        button.onclick=()=>{
+          if(i===selected||retrying||requestId!==state.routeRequest||version!==displayVersion)return;
+          selected=i;
+          displayWeather();
+          status.querySelector?.('[data-departure="'+i+'"]')?.focus?.({preventScroll:true});
+        };
+      });
       if(completeCount<weather.length && status.insertAdjacentHTML){
         status.insertAdjacentHTML('beforeend','<button type="button" class="route-point-focus" data-route-retry>只重试缺少天气的路线点</button><span role="status" data-retry-note></span>');
         const retry=status.querySelector('[data-route-retry]'),note=status.querySelector('[data-retry-note]');
@@ -5051,26 +5072,28 @@ body.loop-still .pill.bad {
           if(Date.now()-checked>=600000||Date.now()<checked){retry.disabled=true;note.textContent=' 查询已超过有效期，请重新查询路线天气。';return;}
           const missing=samples.map((s,i)=>i).filter(i=>!weather[i].complete);
           const ctl=state.routeAbort=new AbortController();
+          retrying=true;choices.forEach(b=>b.disabled=true);
           retry.disabled=true;searchButton.disabled=true;note.textContent=' 正在补查 '+missing.length+' 个路线点；原路线和出发时间不变。';
           try{
             const fresh=await loadRouteWeather(missing.map(i=>samples[i]),when,requestId,ctl.signal);
             if(requestId!==state.routeRequest)return;
             const fields=['temp','code','pop','mm','wind','gust'];
             let updated=false;
-            missing.forEach((idx,j)=>{
-              const row=fresh[j],old=weather[idx];
+            plans.forEach((plan,k)=>missing.forEach((idx,j)=>{
+              const row=fresh[k]?.[j],old=plan[idx];
+              if(old.complete)return;
               // Never stitch different model responses into an apparently
               // complete forecast, or discard a known hazard for a missing value.
               if(row?.complete || (row?.available && fields.some(k=>Number.isFinite(row[k])) &&
                  fields.every(k=>!Number.isFinite(old[k])||Number.isFinite(row[k])))){
-                weather[idx]=row;updated=true;
+                plan[idx]=row;updated=true;
               }
-            });
+            }));
             if(!updated){note.textContent=' 仍未取得更完整的预报，保留已有结果。';return;}
             weatherFailed=false;displayWeather();
             (status.querySelector('[data-route-retry]')||status.querySelector('.route-weather-chip summary'))?.focus?.({preventScroll:true});
           }catch(_){if(requestId===state.routeRequest)note.textContent=' 天气补查失败，保留已有结果；无需重输站名。';}
-          finally{if(requestId===state.routeRequest){retry.disabled=false;searchButton.disabled=false;state.routeAbort=null;}}
+          finally{if(requestId===state.routeRequest){retrying=false;choices.forEach(b=>b.disabled=false);retry.disabled=false;searchButton.disabled=false;state.routeAbort=null;}}
         };
       }
       roadDrawn.then(drawn=>drawn && version===displayVersion && drawRouteWeatherPoints(requestId,weather)).catch(()=>false).then(drawn=>{

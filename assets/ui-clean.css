@@ -351,6 +351,12 @@ button, summary { touch-action:manipulation; }
 .sat-route-actions #routeSearch:disabled { background:var(--card); color:var(--muted); }
 .route-title { display:block; font-size:1rem; }
 .route-distance { font-weight:650; color:var(--sky); font-variant-numeric:tabular-nums; }
+.route-compare-label { margin-top:8px; font-size:.8125rem; }
+.route-compare { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4.75rem),1fr)); gap:5px; margin:5px 0 10px; }
+.route-compare button { display:grid; gap:2px; align-content:center; min-width:0; padding:7px 3px; color:var(--muted); background:var(--card); border:1px solid var(--line); border-radius:10px; cursor:pointer; font-size:.8125rem; line-height:1.4; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.route-compare strong { color:var(--text); font-size:.9375rem; }
+.route-compare button[aria-pressed="true"] { color:var(--sky); border-color:var(--sky); box-shadow:inset 0 -3px var(--sky); }
+.route-compare button.has-hazard span { color:var(--warn); font-weight:700; }
 .route-risk { margin-top:8px; background:var(--card); border-left:3px solid #ef4444; color:var(--text); padding:6px 10px; }
 .sat-route-status .route-weather { margin:10px 0; gap:6px; grid-template-columns:minmax(0,1fr); }
 .route-weather-chip { padding:0 10px; background:var(--card); border-radius:12px; }

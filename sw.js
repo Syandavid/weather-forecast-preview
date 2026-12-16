@@ -1,8 +1,8 @@
-const CACHE = "weather-acceptance-v32.19";
+const CACHE = "weather-acceptance-v32.20";
 const ASSETS = [
   "./index.html",
   "./assets/weather-insights.js?v=31.98",
-  "./assets/route-weather.js?v=32.19",
+  "./assets/route-weather.js?v=32.20",
   "./assets/storm-quality.js?v=32.18",
   "./assets/official-alerts.js?v=32.13",
   "./assets/map-weather.js?v=32.13",
@@ -13,7 +13,7 @@ const ASSETS = [
   "./assets/road-overlay.js?v=31.32",
   "./assets/label-locale.js?v=31.94",
   "./assets/vector-labels.js?v=31.94.1",
-  "./assets/ui-clean.css?v=32.19",
+  "./assets/ui-clean.css?v=32.20",
   "./manifest.webmanifest",
   "./icon-192-v3.png",
   "./icon-512-v3.png",
