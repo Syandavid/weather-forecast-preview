@@ -327,6 +327,48 @@ button, summary { touch-action:manipulation; }
 .sat-route-status, #routeZone { font-size:.875rem; }
 .route-weather-chip { display:block; }
 .route-weather-chip summary { scroll-margin-top:64px; }
+#sat .sat-route-panel { width:min(360px,calc(100% - 24px)); height:fit-content; max-height:calc(100% - 24px); bottom:auto; }
+.sat-route-head { gap:4px; margin-bottom:8px; }
+.sat-route-head strong { flex:1; min-width:0; font-size:1rem; }
+#routeEdit, #routeCancelPick, #routeSchedule summary { color:var(--sky); font-size:.875rem; cursor:pointer; min-height:44px; }
+#routeEdit, #routeCancelPick { background:none; border:0; padding:4px 8px; }
+/* Keep the selected point readable above the map, retaining the credit strip. */
+#satMap:has(.route-point-popup) .leaflet-control-zoom,
+#satMap:has(.route-point-popup) ~ .sat-hud > :not(#satPlaybar, #satRoutePanel),
+#satMap:has(.route-point-popup) ~ .sat-hud #satPlaybar > :not(.sat-attributions) { visibility:hidden; pointer-events:none; }
+#satMap:has(.route-point-popup) ~ .sat-hud #satPlaybar > :not(.sat-attributions) { display:none; }
+#satMap .route-point-popup .leaflet-popup-content {
+  font-size:14px; line-height:1.55; padding:0 4px 0 0; color:#172b44;
+  max-width:calc(100vw - 80px);
+  max-height:max(70px,calc(100dvh - 260px)); overflow-y:auto; overscroll-behavior:contain;
+}
+#satMap .route-point-popup strong { display:inline-block; min-height:32px; }
+#satMap .route-point-popup a.leaflet-popup-close-button { width:44px; height:44px; }
+#routeSchedule summary { line-height:1.5; padding-block:11px; overflow-wrap:anywhere; }
+#routeSchedule[open] { padding-bottom:8px; border-bottom:1px solid var(--line); }
+#routeSchedule small { display:block; margin:6px 0; color:var(--muted); }
+.sat-route-actions #routeSearch { flex:1 1 7rem; background:#2463ba; color:#fff; font-weight:650; }
+.sat-route-actions #routeSearch:disabled { background:var(--card); color:var(--muted); }
+.route-title { display:block; font-size:1rem; }
+.route-distance { font-weight:650; color:var(--sky); font-variant-numeric:tabular-nums; }
+.route-risk { margin-top:8px; background:var(--card); border-left:3px solid #ef4444; color:var(--text); padding:6px 10px; }
+.sat-route-status .route-weather { margin:10px 0; gap:6px; grid-template-columns:minmax(0,1fr); }
+.route-weather-chip { padding:0 10px; background:var(--card); border-radius:12px; }
+.route-weather-chip[open] { padding-bottom:10px; }
+.route-weather-chip summary { display:flex; gap:10px; align-items:center; line-height:1.4; }
+.route-weather-chip summary::-webkit-details-marker { display:none; }
+.route-weather-chip summary::after { content:'＋'; margin-left:auto; color:var(--sky); }
+.route-weather-chip[open] summary::after { content:'−'; }
+.route-weather-chip summary b { flex:none; display:grid; place-items:center; width:28px; height:28px; color:var(--text); border:2px solid var(--route-risk); border-radius:50%; }
+.route-weather-chip summary small { display:block; font-size:.875rem; color:var(--text); }
+.route-weather-chip summary .route-flag { color:var(--warn); }
+.route-weather-chip summary span { min-width:0; font-variant-numeric:tabular-nums; }
+@media(max-width:480px) {
+  .sat-route-head { flex-wrap:wrap; }
+  .sat-route-head strong { min-width:0; }
+  #sat .sat-route-panel { left:50%; transform:translateX(-50%); }
+}
+.route-coverage, #routeMapNote { font-size:.8125rem; }
 @media (max-height:500px) {
   #sat .sat-route-panel { top:8px; bottom:8px; }
 }

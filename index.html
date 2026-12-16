@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="preload" as="style" href="assets/ui-clean.css?v=32.16">
+<link rel="preload" as="style" href="assets/ui-clean.css?v=32.19">
 <title>天气预报 · 验收预览</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
@@ -1454,7 +1454,7 @@ body.loop-still .pill.bad {
 @media (max-width: 480px) { .hero::before { background-position: 68% center; } }
 @media (prefers-reduced-motion: reduce) { .clothing-person, .clothing-umbrella, .clothing-rain, .sat-wind-barb svg { animation:none !important; } }
 </style>
-<link rel="stylesheet" href="assets/ui-clean.css?v=32.16">
+<link rel="stylesheet" href="assets/ui-clean.css?v=32.19">
 </head>
 <body>
 <div id="app">
@@ -1736,17 +1736,19 @@ body.loop-still .pill.bad {
           <button class="sat-route-fab" id="satRouteBtn" type="button" title="打开路线选择模式" aria-pressed="false">路线</button>
           <span id="mapToolsHome" hidden></span>
           <section class="sat-route-panel" id="satRoutePanel" aria-label="出行路线查询">
-            <div class="sat-route-head"><strong>出行路线 · 途经天气</strong><button class="sat-route-close" id="satRouteClose" type="button" aria-label="关闭路线查询">×</button></div>
-            <div class="sat-route-form">
+            <div class="sat-route-head"><strong>驾车沿途天气</strong><button id="routeEdit" type="button" hidden>修改路线</button><button id="routeCancelPick" type="button" hidden>返回填写</button><button class="sat-route-close" id="satRouteClose" type="button" aria-label="关闭路线查询">×</button></div>
+            <div class="sat-route-form" id="routeForm">
               <label>起点<input id="routeFrom" type="text" placeholder="例如：上海虹桥站"></label>
               <label>终点<input id="routeTo" type="text" placeholder="例如：苏州站"></label>
+              <details id="routeSchedule"><summary>现在出发 · 更改时间</summary>
               <label>出发地当地时间（留空即现在）<input id="routeTime" type="datetime-local" aria-describedby="routeZone"></label>
               <small id="routeZone">查询后显示出发地时区；预计耗时不包含实时拥堵。</small>
               <label>夏令时重复时刻<select id="routeFold"><option value="reject">遇到歧义时提醒我</option><option value="earlier">较早一次</option><option value="later">较晚一次</option></select></label>
+              </details>
               <div class="sat-route-pick"><button id="routePickFrom" type="button" aria-pressed="false">地图选起点</button><button id="routePickTo" type="button" aria-pressed="false">地图选终点</button></div>
               <div class="sat-route-actions"><button id="routeUseCity" type="button">起点用所选城市</button><button id="routeClear" type="button">清空</button><button id="routeSearch" type="button">查询路线天气</button></div>
             </div>
-            <div class="sat-route-status" id="routeStatus">打开路线模式后，点击地图即可依次设置起点和终点；也可以直接输入地点名称。</div>
+            <div class="sat-route-status" id="routeStatus" tabindex="-1" aria-live="polite">打开路线模式后，点击地图即可依次设置起点和终点；也可以直接输入地点名称。</div>
           </section>
           <div class="sat-bmap" id="satBmap">
             <button class="sat-bm" data-base="truecolor" type="button">真实色</button>
@@ -1841,7 +1843,7 @@ body.loop-still .pill.bad {
   <div class="sheet-card about">
     <div class="handle"></div>
     <h2>说明</h2>
-    <p>当前页面版本：<strong id="appBuild">32.18</strong>（以此处为准，不以网址参数为准）</p>
+    <p>当前页面版本：<strong id="appBuild">32.19</strong>（以此处为准，不以网址参数为准）</p>
     <label class="appearance-setting">显示外观 <select id="appearance" aria-label="显示外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <p>天气预报是静态网页，也可加到主屏幕当独立应用使用。核心功能无需账号。</p>
     <p>城市天气和历史再分析来自 Open-Meteo，并非站点实测。NASA GIBS 提供真实色日合成；红外按地图中心选用葵花或 GOES 东／西卫星。没有合适视角时会提示覆盖不足，空白不代表晴空。雷达来自 RainViewer。</p>
@@ -1858,7 +1860,7 @@ body.loop-still .pill.bad {
   </div>
 </div>
 <script src="assets/weather-insights.js?v=31.98"></script>
-<script src="assets/route-weather.js?v=32.13"></script>
+<script src="assets/route-weather.js?v=32.19"></script>
 <script src="assets/storm-quality.js?v=32.18"></script>
 <script src="assets/official-alerts.js?v=32.13"></script>
 <script src="assets/map-weather.js?v=32.13"></script>
@@ -4801,6 +4803,9 @@ body.loop-still .pill.bad {
     } catch (e) {} finally {if(state.boundaryAbort===controller)state.boundaryAbort=null;}
   }
   function clearRoute(cancelPending) {
+    if ($('routeForm')) $('routeForm').hidden=false;
+    if ($('routeEdit')) $('routeEdit').hidden=true;
+    state.routeResults=false;
     if (cancelPending) {
       state.routeRequest++;
       state.routeAbort?.abort();
@@ -4815,6 +4820,9 @@ body.loop-still .pill.bad {
   function syncRouteMode() {
     const open = !!state.routeMode;
     const panel = $("satRoutePanel"), button = $("satRouteBtn");
+    if(!open)state.routePicking=false;
+    $('routeCancelPick').hidden=!state.routePicking;
+    $('routeForm').hidden=!!(state.routeResults||state.routePicking);
     if (panel) panel.classList.toggle("open", open);
     if (button) {
       button.classList.toggle("active", open);
@@ -4905,7 +4913,10 @@ body.loop-still .pill.bad {
       const title='路线点 '+(i+1)+(i===0?'（起点）':i===weather.length-1?'（终点）':'');
       const icon=L.divIcon({className:'route-number-pin',html:'<b style="--route-risk:'+color+'">'+(i+1)+'</b>',iconSize:[44,44],iconAnchor:[22,22]});
       const marker=L.marker([w.point[1],w.point[0]],{icon,title,alt:title,zIndexOffset:1000});
-      marker.bindPopup('路线点 ' + (i+1) + '<br>' + routeWeatherDescription(w),{className:'route-point-popup'});
+      marker.bindPopup('<strong>路线点 ' + (i+1) + '</strong><br>' + routeWeatherDescription(w),{
+        className:'route-point-popup',maxWidth:300,
+        autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[8,65]
+      });
       marker.addTo(state.routeWeatherLayer);
       markers.push(marker);
     });
@@ -4959,7 +4970,7 @@ body.loop-still .pill.bad {
       if (requestId !== state.routeRequest) return;
       $('routeZone').textContent = '出发地时区：' + (from.timezone || '未知') + ' · 行程耗时不包含实时拥堵';
       const departure = window.RouteWeather.departure(enteredTime || Date.now(), from.timezone, fold);
-      if (!departure.ok) { status.textContent = departure.reason; return; }
+      if (!departure.ok) { if($('routeSchedule'))$('routeSchedule').open=true; status.textContent = departure.reason; return; }
       const when = departure.time;
       if (when < Date.now()-60000) { status.textContent = '请使用当前或未来的出发时间；路线天气不支持历史出行。'; return; }
       const routeUrl = OSRM_URL + from.lon + "," + from.lat + ";" + to.lon + "," + to.lat + "?alternatives=false&overview=full&geometries=geojson&steps=false&annotations=duration,distance";
@@ -4976,6 +4987,11 @@ body.loop-still .pill.bad {
       stage = '沿途天气加载';
       const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
       status.textContent = '驾车路线已找到：约 '+km+' km · '+min+' 分钟。正在读取 '+samples.length+' 个途经点的天气…';
+      state.routeResults=true;
+      $('routeForm').hidden=true;
+      $('routeEdit').hidden=false;
+      $('satRoutePanel').scrollTop=0;
+      if(state.routeMode&&$('routeEdit').getClientRects().length)$('routeEdit').focus({preventScroll:true});
       const roadDrawn=drawRouteResult(requestId,route,from,to).catch(()=>false);
       let weather;
       let weatherFailed = false;
@@ -4994,12 +5010,36 @@ body.loop-still .pill.bad {
       $('routeZone').textContent = (from.timezone ? '出发地时区：' + from.timezone : '出发地时区未知，出发时间以 UTC 显示') + ' · 行程耗时不包含实时拥堵';
       const completeCount=weather.filter(w=>w.complete).length;
       const heading=weatherFailed ? '驾车路线已找到 · 天气暂不可用' : completeCount===weather.length ? '驾车沿途到达时天气' : '驾车路线已找到 · '+completeCount+'/'+weather.length+' 个路线点有完整预报';
-      if (status) status.innerHTML = '<strong>' + heading + '</strong><br>' + escapeCityText(from.name + '（' + (from.admin || '地图点') + '）') + ' → ' + escapeCityText(to.name + '（' + (to.admin || '地图点') + '）') +
-        '<br>约 ' + km + ' km · ' + min + ' 分钟<br>出发 ' + escapeCityText(window.RouteWeather.timeLabel(when,from.timezone)) +
-        '<br>地点：' + escapeCityText(from.source || '地图选点') + ' / ' + escapeCityText(to.source || '地图选点') + ' · 道路：OSRM / OpenStreetMap（非铁路、非实时导航）' +
-        '<br><span id="routeMapNote">' + (state.satMap ? '正在标注地图…' : '地图未就绪，可先查看下方路线点。') + '</span>' +
-        '<br>' + escapeCityText(samples[0].etaMethod) + ' · 灰色：数据不足；绿色仅表示未触发所设阈值，不保证道路安全。' +
-        '<div class="route-weather">' + weather.map((w,i)=>'<details class="route-weather-chip"><summary><i style="width:8px;height:8px;border-radius:50%;background:' + routeWeatherColor(w) + ';display:inline-block"></i>路线点 ' + (i+1) + ' · ' + (w.complete ? '查看到达时天气' : escapeCityText(w.reason)) + '</summary>' + routeWeatherDescription(w) + '<br><button type="button" class="route-point-focus" hidden data-route-point="'+i+'">在地图查看路线点 '+(i+1)+'</button></details>').join('') + '</div>';
+      const originDay=window.RouteWeather.wallTime(when,from.timezone).slice(0,10);
+      const rows=weather.map((w,i)=>{
+        const wall=window.RouteWeather.wallTime(w.arrival,w.timezone);
+        const eta=wall?(wall.slice(0,10)===originDay?'':wall.slice(5,10)+' ')+wall.slice(11):Number.isFinite(w.arrival)?new Date(w.arrival).toISOString().slice(5,16).replace('T',' ')+' UTC':'时间待确认';
+        const place=i===0?'起点':i===weather.length-1?'终点':'途经';
+        const condition=w.code===0?'晴':Number.isFinite(w.code)?wxPhrase(w.code,true):'天气暂无';
+        const temp=Number.isFinite(w.temp)?Number(w.temp.toFixed(1))+'°C':'—';
+        const rain=Number.isFinite(w.pop)?w.pop+'%':'—';
+        const risk=window.RouteWeather.risk(w);
+        return {eta,place,condition,temp,rain,risk};
+      });
+      const focus=rows.findIndex(row=>row.risk.level==='high');
+      const alert=focus<0?'':'<div class="route-risk">路线点 '+(focus+1)+' · '+rows[focus].eta+' '+rows[focus].risk.label+'</div>';
+      const cards=rows.map(({eta,place,condition,temp,rain,risk},i)=>{
+        const w=weather[i];
+        return '<details class="route-weather-chip"><summary><b style="--route-risk:'+routeWeatherColor(w)+'">'+(i+1)+'</b>'+
+          '<span><strong>'+place+' · '+eta+'</strong><small>'+condition+' · '+temp+' · 降水 '+rain+'</small>'+
+          (risk.label?'<small class="route-flag">'+risk.label+'</small>':'')+'</span></summary>'+
+          routeWeatherDescription(w)+'<br><button type="button" class="route-point-focus" hidden data-route-point="'+i+'">在地图查看路线点 '+(i+1)+'</button></details>';
+      }).join('');
+      status.innerHTML='<strong class="route-title">'+escapeCityText(fromText)+' → '+escapeCityText(toText)+'</strong>'+
+        '<div class="route-distance">约 '+km+' km · '+min+' 分钟</div>'+
+        '<div class="route-coverage">'+heading+' · 各点当地时间</div>'+alert+
+        '<div class="route-weather">'+cards+'</div>'+
+        '<span id="routeMapNote">'+(state.satMap?'正在标注地图…':'地图未就绪，可先查看下方路线点。')+'</span>'+
+        '<details class="route-diagnostic"><summary>地点、时间和数据来源</summary>'+
+        escapeCityText(from.name+'（'+(from.admin||'地图点')+'） → '+to.name+'（'+(to.admin||'地图点')+'）')+
+        '<br>出发 '+escapeCityText(window.RouteWeather.timeLabel(when,from.timezone))+
+        '<br>地点：'+escapeCityText([...new Set([from.source||'地图选点',to.source||'地图选点'])].join(' / '))+
+        '<br>道路：OSRM / OpenStreetMap（非铁路、非实时导航）<br>天气：Open-Meteo · '+escapeCityText(samples[0].etaMethod)+'，不含实时拥堵。模型仅供参考，不保证道路安全。</details>';
       // Map rendering is optional. A slow CDN, failed tile engine or stale
       // callback must never hide a usable itinerary or lock the query form.
       Array.from(status.querySelectorAll?.('.route-weather-chip')||[]).forEach((el,i)=>{if(open.has(i))el.open=true;});
@@ -6625,6 +6665,8 @@ body.loop-still .pill.bad {
     lat = Number(lat); lon = Number(lon);
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
     if (state.routeMode) {
+      if (state.routeResults) return;
+      state.routePicking=false;
       clearRoute(true);
       const field = state.routePick === "to" ? $("routeTo") : $("routeFrom");
       if (field) field.value = Number(lat).toFixed(5) + ", " + Number(lon).toFixed(5);
@@ -6880,11 +6922,32 @@ body.loop-still .pill.bad {
       syncRouteMode();
     });
     const routeClose = $("satRouteClose");
+    $('routeEdit').addEventListener('click',()=>{
+      clearRoute(true);
+      $('routeStatus').textContent='修改地点或时间后，重新查询沿途天气。';
+      $('satRoutePanel').scrollTop=0;
+      $('routeFrom').focus({preventScroll:true});
+    });
+    $('routeTime').addEventListener('input',()=>{
+      const value=$('routeTime').value;
+      $('routeSchedule').querySelector('summary').textContent=value?value.replace('T',' ')+' 出发':'现在出发 · 更改时间';
+    });
     if (routeClose) routeClose.addEventListener("click", function () { state.routeMode = false; syncRouteMode(); });
-    const routePickFrom = $("routePickFrom");
-    if (routePickFrom) routePickFrom.addEventListener("click", function () { state.routeMode = true; state.routePick = "from"; syncRouteMode(); $("routeStatus").textContent = "请点击地图设置起点。"; });
-    const routePickTo = $("routePickTo");
-    if (routePickTo) routePickTo.addEventListener("click", function () { state.routeMode = true; state.routePick = "to"; syncRouteMode(); $("routeStatus").textContent = "请点击地图设置终点。"; });
+    for(const [id,kind,label] of [['routePickFrom','from','起点'],['routePickTo','to','终点']]){
+      $(id).addEventListener('click',()=>{
+        clearRoute(true);
+        state.routeMode=true;state.routePick=kind;state.routePicking=true;
+        syncRouteMode();
+        $('routeStatus').textContent='请在地图上点选'+label+'。';
+        $('satRoutePanel').scrollTop=0;
+        $('routeCancelPick').focus({preventScroll:true});
+      });
+    }
+    $('routeCancelPick').addEventListener('click',()=>{
+      state.routePicking=false;syncRouteMode();
+      $('routeStatus').textContent='已保留原来的地点。';
+      $(state.routePick==='from'?'routeFrom':'routeTo').focus({preventScroll:true});
+    });
     const routeUseCity = $("routeUseCity");
     if (routeUseCity) routeUseCity.addEventListener("click", function () {
       clearRoute(true);

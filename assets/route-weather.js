@@ -132,12 +132,20 @@
     row.reason=row.complete?'模型参考，非道路安全保证':'部分指标缺失，无法完整判断风险';
     return row;
   }
+  function risk(row) {
+    const hazards=[];
+    if(finite(row.code)&&row.code>=95)hazards.push('雷雨');
+    if(finite(row.mm)&&row.mm>=10)hazards.push('强降水');
+    if(finite(row.gust)&&row.gust>=24.5)hazards.push('强阵风');
+    if(hazards.length)return {level:'high',label:hazards.join('、')};
+    if(!row.complete)return {level:'unknown',label:'资料不足'};
+    if(row.code===45||row.code===48)return {level:'watch',label:'注意雾天能见度'};
+    if(row.wind>=10.8||row.gust>=17.2)return {level:'watch',label:'注意大风'};
+    if(row.code>=51||row.pop>=40||row.mm>0)return {level:'watch',label:'留意降水'};
+    return {level:'normal',label:''};
+  }
   function color(row) {
-    // Known danger still stands out even when another variable is missing.
-    if((finite(row.code)&&row.code>=95)||(finite(row.mm)&&row.mm>=10)||(finite(row.gust)&&row.gust>=24.5))return '#ef4444';
-    if(!row.complete)return '#94a3b8';
-    if(row.code>=51||row.pop>=40||row.mm>0||row.wind>=10.8||row.gust>=17.2)return '#fbbf24';
-    return '#4ade80';
+    return {high:'#ef4444',unknown:'#94a3b8',watch:'#fbbf24',normal:'#4ade80'}[risk(row).level];
   }
   function failure(stage,error={}) {
     let code=error.httpStatus===429?'RATE_LIMIT':Number.isInteger(error.httpStatus)&&error.httpStatus>=400?'HTTP_'+error.httpStatus:error.name==='AbortError'||error.name==='TimeoutError'?'TIMEOUT':'UNAVAILABLE';
@@ -153,5 +161,5 @@
     }
     return {code,hint};
   }
-  root.RouteWeather={wallTime,timeLabel,departure,samples,weather,color,windMs,placeCandidates,choosePlace,geocode,failure};
+  root.RouteWeather={wallTime,timeLabel,departure,samples,weather,risk,color,windMs,placeCandidates,choosePlace,geocode,failure};
 })(typeof window!=='undefined'?window:globalThis);
