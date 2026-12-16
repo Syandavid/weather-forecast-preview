@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="preload" as="style" href="assets/ui-clean.css?v=32.20">
+<link rel="preload" as="style" href="assets/ui-clean.css?v=32.21">
 <title>天气预报 · 验收预览</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
@@ -1454,7 +1454,7 @@ body.loop-still .pill.bad {
 @media (max-width: 480px) { .hero::before { background-position: 68% center; } }
 @media (prefers-reduced-motion: reduce) { .clothing-person, .clothing-umbrella, .clothing-rain, .sat-wind-barb svg { animation:none !important; } }
 </style>
-<link rel="stylesheet" href="assets/ui-clean.css?v=32.20">
+<link rel="stylesheet" href="assets/ui-clean.css?v=32.21">
 </head>
 <body>
 <div id="app">
@@ -1723,7 +1723,7 @@ body.loop-still .pill.bad {
             </details>
           </aside>
           <div class="sat-storms" id="satStorms">
-            <button class="sat-storms-toggle" id="satStormsToggle" type="button">
+            <button class="sat-storms-toggle" id="satStormsToggle" type="button" aria-controls="satStormPanel" aria-expanded="false">
               <span id="satStormsPeek">台风</span>
             </button>
             <div class="sat-storms-panel sat-glass" id="satStormPanel">
@@ -1843,7 +1843,7 @@ body.loop-still .pill.bad {
   <div class="sheet-card about">
     <div class="handle"></div>
     <h2>说明</h2>
-    <p>当前页面版本：<strong id="appBuild">32.20</strong>（以此处为准，不以网址参数为准）</p>
+    <p>当前页面版本：<strong id="appBuild">32.21</strong>（以此处为准，不以网址参数为准）</p>
     <label class="appearance-setting">显示外观 <select id="appearance" aria-label="显示外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <p>天气预报是静态网页，也可加到主屏幕当独立应用使用。核心功能无需账号。</p>
     <p>城市天气和历史再分析来自 Open-Meteo，并非站点实测。NASA GIBS 提供真实色日合成；红外按地图中心选用葵花或 GOES 东／西卫星。没有合适视角时会提示覆盖不足，空白不代表晴空。雷达来自 RainViewer。</p>
@@ -1861,7 +1861,7 @@ body.loop-still .pill.bad {
 </div>
 <script src="assets/weather-insights.js?v=31.98"></script>
 <script src="assets/route-weather.js?v=32.20"></script>
-<script src="assets/storm-quality.js?v=32.18"></script>
+<script src="assets/storm-quality.js?v=32.21"></script>
 <script src="assets/official-alerts.js?v=32.13"></script>
 <script src="assets/map-weather.js?v=32.13"></script>
 <script src="assets/forecast-transition.js?v=32.14"></script>
@@ -3531,7 +3531,7 @@ body.loop-still .pill.bad {
     const options = {signal:controller.signal, timeoutMs:12000};
     const cmaLive = [];
     const nhcLive = [];
-    let cmaOk = false, nhcOk = false, cmaActiveIds = null;
+    let cmaOk = false, nhcOk = false, cmaActiveIds = null, noaa = null;
     let snap = null;
     const snapshotPath = "https://syandavid.github.io/weather-forecast/data/typhoons.json";
     try { await Promise.all([
@@ -3554,17 +3554,24 @@ body.loop-still .pill.bad {
       cmaOk = inventoryReliable && cmaLive.length === active.length;
     } catch (e) {}})(),
       (async()=>{try {
-      const nhc = await getJson("https://www.nhc.noaa.gov/CurrentStorms.json", options);
+      const nhc = await getJson("https://www.nhc.noaa.gov/CurrentStorms.json", {...options,timeoutMs:5000});
       if (!Array.isArray(nhc.activeStorms)) throw Error('invalid NHC list');
       (nhc.activeStorms || []).forEach((s) => nhcLive.push(parseNhcStorm(s)));
       nhcOk = true;
-    } catch (e) {}})()
+    } catch (e) {
+      if(controller.signal.aborted)return;
+      try {
+        noaa=await getJson(window.StormQuality.noaaPointsUrl,options);
+      } catch (error) { /* Snapshot freshness still applies. */ }
+    }})()
     ]); } finally { clearTimeout(timer); if(requestId===state.stormRequest)state.stormAbort=null; }
     if (requestId !== state.stormRequest) return;
     // iOS may thaw an old fetch before delivering pageshow/visibilitychange.
     // Such a reply is not evidence about the current inventory.
     if(Date.now()-started>=600000 || Date.now()<started){resumeStormCheck();return;}
-    const quality = window.StormQuality.merge({CMA:cmaOk?cmaLive:cmaActiveIds?{storms:cmaLive,activeIds:cmaActiveIds}:null,NHC:nhcOk?nhcLive:null},snap);
+    const checkedAt=Date.now();
+    const quality = window.StormQuality.merge({CMA:cmaOk?cmaLive:cmaActiveIds?{storms:cmaLive,activeIds:cmaActiveIds}:null,NHC:nhcOk?nhcLive:null},snap,checkedAt);
+    if(noaa)window.StormQuality.supplementNoaa(quality,window.StormQuality.noaaTracks(noaa,parseNhcStorm,checkedAt),snap);
     state.storms = quality.storms.filter(isShownStorm);
     state.stormQuality = quality;
     state.source = Object.entries(quality.status).map(([p,s])=>p+' '+({live:'源站',snapshot:'快照',partial:'部分资料失效',unavailable:'数据待更新'}[s])).join(' · ');
@@ -3649,7 +3656,20 @@ body.loop-still .pill.bad {
     const nhcNotice=(nhcStatus==='partial'||nhcStatus==='unavailable')?
       '<p>大西洋及东北、中北太平洋资料不全，不能据此判断没有活动气旋。<a href="https://www.nhc.noaa.gov/cyclones/" target="_blank" rel="noopener noreferrer">查看 NHC 官方活动气旋公告 ↗</a></p>':'';
     if (!storms.length) {
-      box.innerHTML = '<div class="empty"><strong>' + (state.stormQuality?.complete ? '当前数据覆盖洋区未返回活动台风' : '台风数据不足，当前活动状态未知') + '</strong><br>' + escapeCityText(state.source || '') + '<br>' + escapeCityText((state.stormQuality?.notes||[]).join('；')) + nhcNotice + '</div>';
+      const region=(id,name)=>{
+        const status=state.stormQuality?.status?.[id];
+        const known=status==='live'||status==='snapshot';
+        return '<div class="basin-row"><span>'+name+'</span><b class="'+(known?'verified':'unknown')+'">'+
+          (known?'未报活动气旋':'状态未知')+'</b></div>';
+      };
+      const detailsOpen=box.querySelector?.('.storm-evidence')?.open;
+      const notes=(state.stormQuality?.notes||[]).map(note=>'<p>'+escapeCityText(note)+'</p>').join('');
+      box.innerHTML='<div class="storm-coverage"><strong>台风监测</strong>'+
+        region('CMA','西北太平洋')+region('NHC','大西洋、东北及中北太平洋')+
+        '<details class="storm-evidence"'+(detailsOpen?' open':'')+'><summary>数据来源与时效</summary>'+
+        escapeCityText(state.source||'资料核验中')+notes+
+        (nhcNotice?'<p>资料不全，不能据此判断没有活动气旋。</p>':'')+'</details>'+
+        (nhcNotice?'<a href="https://www.nhc.noaa.gov/cyclones/" target="_blank" rel="noopener noreferrer">查看 NHC 官方公告 ↗</a>':'')+'</div>';
       syncStormHud();
       return;
     }
@@ -5635,14 +5655,14 @@ body.loop-still .pill.bad {
     const peek = $("satStormsPeek");
     if (peek) {
       const s = state.selected || (state.storms || []).slice().sort(wpacFirst)[0];
-      if (!s) peek.textContent = state.stormQuality?.complete ? "覆盖洋区暂无活动台风" : "台风资料不完整 · 状态未知";
+      if (!s) peek.textContent = state.stormQuality?.complete ? "覆盖洋区暂无活动台风" : "台风 · 未知";
       else {
         const dist = stormDist(s);
         peek.innerHTML = escapeCityText(s.nameZh || s.nameEn || "台风") +
           ' <span class="grade ' + stormGradeClass(s.grade) + '">' + escapeCityText(s.gradeZh || "") + "</span>" +
           (s.windMs != null ? " · " + windLevel(s.windMs) + "级" : "") +
           (dist != null ? " · " + dist + " km" : "") +
-          '<small class="sat-fix-stamp">中心观测 · ' + window.StormQuality.fixAgeLabel(s.time) +
+          '<small class="sat-fix-stamp">' + (s.dataSource==='NOAA 路径'?'路径中心':'中心观测') + ' · ' + window.StormQuality.fixAgeLabel(s.time) +
           '<br>' + window.StormQuality.utcLabel(s.time) + ' · ' + escapeCityText(s.dataSource || '来源待确认') + '</small>';
       }
     }
@@ -6309,7 +6329,7 @@ body.loop-still .pill.bad {
       ? (Math.round(pt.windMs * 10) / 10) + " 米/秒 · " + windLevel(pt.windMs) + " 级"
       : "—";
     const pr = pt.pressure ? pt.pressure + " 百帕" : "—";
-    return "<b>" + (future ? "路径预报" : "历史观测") + "</b><br>" + window.StormQuality.utcLabel(pt.time) +
+    return "<b>" + (future ? "路径预报" : pt.kind==='noaa-center' ? "NOAA 路径中心" : "历史观测") + "</b><br>" + window.StormQuality.utcLabel(pt.time) +
       (future && Number.isFinite(pt.leadH) ? " · 起报后 +" + pt.leadH + " 小时" : "") +
       "<br>" + escapeCityText(g) + "<br>风速 " + lv + "<br>气压 " + escapeCityText(pr);
   }
@@ -6468,7 +6488,7 @@ body.loop-still .pill.bad {
     renderTyphoonList();
     if (!satWide()) {
       const wrap = $("satStorms");
-      if (wrap) { wrap.classList.add("open"); state.satStormsOpen = true; }
+      if (wrap) { wrap.classList.add("open"); state.satStormsOpen = true; $("satStormsToggle")?.setAttribute("aria-expanded","true"); }
     }
     const fly = function () {
       drawSatTracks();
@@ -6999,6 +7019,7 @@ body.loop-still .pill.bad {
       if (!wrap) return;
       state.satStormsOpen = !wrap.classList.contains("open");
       wrap.classList.toggle("open", state.satStormsOpen);
+      stormToggle.setAttribute("aria-expanded",String(state.satStormsOpen));
     });
     function setLegendOpen(on) {
       state.legendOpen = !!on;

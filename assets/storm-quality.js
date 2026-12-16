@@ -41,6 +41,79 @@
     points.sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
     return {points:points.filter((p,i)=>!i||p.time!==points[i-1].time),rejected};
   }
+  const noaaPointsUrl='https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather_summary/MapServer/5/query?where=1%3D1&outFields=stormname,stormtype,basin,stormnum,lat,lon,maxwind,mslp,tcdir,tcspd,tau,validtime,idp_filedate,advisnum,tcdvlp&returnGeometry=false&f=json';
+  // VALIDTIME is DD/HHMM UTC. The file date anchors the month, never the fix time.
+  function fixTime(a,now){
+    const fields=/^(\d\d)\/(\d\d)(\d\d)$/.exec(a.validtime);
+    if(!fields||!Number.isFinite(a.idp_filedate)||a.idp_filedate>now+3600000||
+       now-a.idp_filedate>12*3600000||+fields[2]>23||+fields[3]>59)return null;
+    const ref=new Date(a.idp_filedate);
+    for(const delta of [-1,0,1]){
+      const t=Date.UTC(ref.getUTCFullYear(),ref.getUTCMonth()+delta,+fields[1],+fields[2],+fields[3]);
+      if(new Date(t).getUTCDate()===+fields[1]&&Math.abs(t-a.idp_filedate)<=12*3600000&&
+         t<=now&&now-t<=12*3600000)return t;
+    }
+    return null;
+  }
+  function noaaTracks(payload,parse,now){
+    if(!Array.isArray(payload?.features)||payload.error||payload.exceededTransferLimit)return null;
+    const within=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max?x:null;
+    const groups=new Map(),storms=new Map();
+    for(const row of payload.features){
+      const a=row?.attributes;
+      if(!a||!['AL','EP','CP'].includes(a.basin)||!Number.isInteger(a.stormnum)||!within(a.stormnum,1,99)||
+         !/^\d{1,3}[a-z]?$/i.test(a.advisnum)||within(a.lat,-90,90)==null||within(a.lon,-180,180)==null||
+         !Number.isInteger(a.tau)||within(a.tau,0,120)==null)continue;
+      const key=[a.basin,a.stormnum,a.advisnum].join(':');
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(a);
+    }
+    for(const points of groups.values()){
+      const centers=points.filter(a=>a.tau===0);
+      if(centers.length!==1)continue;
+      const a=centers[0],base=fixTime(a,now);
+      if(base==null||!['TS','TD','HU','MH','PTC','SD','SS'].includes(a.stormtype))continue;
+      const id=a.basin.toLowerCase()+String(a.stormnum).padStart(2,'0')+new Date(base).getUTCFullYear();
+      const point=(p,time)=>parse({id,name:typeof p.stormname==='string'?p.stormname:id,
+        latitudeNumeric:p.lat,longitudeNumeric:p.lon,classification:p.stormtype,
+        lastUpdate:new Date(time).toISOString(),intensity:within(p.maxwind,0,250),
+        pressure:within(p.mslp,800,1100),movementDir:within(p.tcdir,0,360),movementSpeed:within(p.tcspd,0,150)});
+      const storm=point(a,base);
+      storm.dataSource='NOAA 路径';
+      storm.track[0]={...storm.track[0],kind:'noaa-center',pressure:storm.pressure,gradeZh:storm.gradeZh};
+      for(const p of points){
+        if(!p.tau)continue;
+        const time=base+p.tau*3600000;
+        const iso=new Date(time).toISOString();
+        if(p.validtime!==iso.slice(8,10)+'/'+iso.slice(11,13)+iso.slice(14,16))continue;
+        const f=point(p,time);
+        storm.forecast.push({...f.track[0],kind:'forecast',gradeZh:f.gradeZh,pressure:f.pressure,baseTime:storm.time,leadH:p.tau});
+      }
+      storm.forecast=forecastPoints(storm,now).points;
+      storm.ageHours=age(storm.time,now);
+      if(!storms.has(id)||instant(storms.get(id).time)<base)storms.set(id,storm);
+    }
+    return {storms:[...storms.values()],empty:payload.features.length===0};
+  }
+  function supplementNoaa(quality,tracks,snapshot){
+    if(!tracks||quality.status.NHC==='live')return;
+    let added=0;
+    for(const storm of tracks.storms){
+      const at=quality.storms.findIndex(s=>s.id===storm.id);
+      // A path may linger after the storm has left a verified inventory.
+      if(at<0&&quality.status.NHC==='snapshot'&&instant(snapshot?.providerUpdated?.NHC)>=instant(storm.time))continue;
+      if(at<0)quality.storms.push(storm);
+      else if(instant(quality.storms[at].time)<instant(storm.time))quality.storms[at]=storm;
+      else continue;
+      added++;
+    }
+    if(added){
+      quality.status.NHC='partial';quality.complete=false;
+      quality.notes.push('NOAA 路径补充 '+added+' 个气旋，非完整活动清单');
+    }else if(tracks.empty&&quality.status.NHC==='unavailable'){
+      quality.notes.push('NOAA 未返回路径，活动状态未知');
+    }
+  }
   function merge(live,snapshot,now=Date.now()){
     const storms=[],notes=[],status={};
     const recent=stamp=>age(stamp,now)>=-1&&age(stamp,now)<=3;
@@ -100,5 +173,5 @@
     return {storms,notes,status,complete:Object.values(status).every(s=>s==='live'||s==='snapshot')};
   }
   const coverageNote='台风资料源为 CMA / NHC，尚非全球所有洋区完整覆盖；未接入或缺失资料不能理解为没有台风。';
-  root.StormQuality={merge,age,fixAgeLabel,utcLabel,forecastPoints,coverageNote,normalizeSnapshot};
+  root.StormQuality={merge,age,fixAgeLabel,utcLabel,forecastPoints,coverageNote,normalizeSnapshot,noaaPointsUrl,noaaTracks,supplementNoaa};
 })(typeof window!=='undefined'?window:globalThis);
